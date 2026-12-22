@@ -1,4 +1,4 @@
-# Draftlight 1.3
+# Draftlight 1.4
 
 Draftlight is a native, offline Windows screenwriting app with a modern editor, direct PDF export, and Final Draft `.fdx` and Fountain import/export. The recommended build is a **single portable `Draftlight.exe`** with its own application window and native Open/Save As dialogs. No installed browser, installer, account, server, or internet connection is required.
 
@@ -47,6 +47,7 @@ Draftlight 1.2 deliberately **does not create a rotating `.bak` sibling**. Atomi
 - File-backed `.draftlight` documents, Save As, recent files, and dirty-state confirmations
 - Crash recovery with Restore/Discard and safe 1.1 localStorage migration
 - Atomic document, recovery, and metadata writes
+- Revision mode (sidebar or Ctrl+K): production-style colored revisions (Blue, Pink, Yellow, Green, …) — starting a revision locks page numbers, changed lines print in the revision color with right-margin asterisks, overflow spills onto A-pages (12A, 12B) instead of renumbering, and a deleted locked page becomes OMITTED. Revision IDs carry into Final Draft export; the active revision is named on the PDF title page and page headers
 - Dual dialogue (Ctrl+D on the second speaker): side-by-side columns in the editor, PDF, Final Draft, and Fountain (`NAME ^`)
 - Command palette (Ctrl+K): every action searchable, including character rename and snapshot restore
 - Named snapshots stored inside the `.draftlight` file; restoring auto-snapshots the current draft first

@@ -13,7 +13,7 @@ const jspdfStub = `
   window.__pdfCalls = [];
   window.jspdf = { jsPDF: class {
     constructor() { this.page = 1; }
-    setFont() {} setFontSize() {} setProperties() {}
+    setFont() {} setTextColor() {} setFontSize() {} setProperties() {}
     addPage() { this.page += 1; }
     setPage(n) { this.page = n; }
     text(value, x, y) { window.__pdfCalls.push({ page: this.page, value: String(value), x, y }); }
@@ -221,6 +221,35 @@ function project() {
   await sleep(60);
   assert.ok(project().blocks.some((b) => b.text === "ELENA"), "JOE renamed to ELENA");
   assert.ok(!project().blocks.some((b) => b.text === "JOE"), "no JOE cues remain");
+
+  // --- 1.4: revision mode start, tag an edit, PDF asterisk + header.
+  document.getElementById("revisionBtn").click();
+  await sleep(60);
+  const revState = window.DraftlightApp.getRevisions();
+  assert.equal(revState.revisions.length, 1, "Blue revision created");
+  assert.equal(revState.revisions[0].color, "Blue");
+  assert.ok(revState.activeRevisionId, "revision is active");
+  assert.ok(Array.isArray(revState.lockedPages) && revState.lockedPages.length >= 1, "pages locked at revision start");
+  assert.match(document.getElementById("revisionList").textContent, /Blue \(active\)/);
+  const revDlg = blocks().find((b) => b.textContent === "Hello.");
+  revDlg.focus();
+  revDlg.textContent = "Hello, revised.";
+  input(revDlg);
+  const revisedBlock = project().blocks.find((b) => b.text === "Hello, revised.");
+  assert.equal(revisedBlock.rev, revState.activeRevisionId, "edit tagged with active revision");
+  assert.ok(revDlg.classList.contains("revised"), "editor marks revised block");
+  const layout = window.DraftlightApp.getLayout();
+  assert.ok(layout[0].label === "1", "locked layout labels page 1");
+  window.__pdfCalls.length = 0;
+  document.getElementById("pdfBtn").click();
+  await sleep(60);
+  const allText = window.__pdfCalls.map((c) => c.value || "").join(" | ");
+  assert.ok(allText.includes("*"), "PDF draws revision asterisk: " + allText);
+  assert.ok(allText.includes("BLUE REVISION"), "PDF names the revision: " + allText);
+  // End revision via the same button.
+  document.getElementById("revisionBtn").click();
+  await sleep(60);
+  assert.equal(window.DraftlightApp.getRevisions().activeRevisionId, null, "revision ended");
 
   console.log("SMOKE TEST PASSED");
   window.close();

@@ -47,6 +47,76 @@
   });
   const DUAL_WRAP = 24;
 
+  // Production revision colors, in industry order. The first revision
+  // after the white draft is blue, then pink, yellow, green, and so on;
+  // after ivory the cycle repeats as "2nd Blue", "2nd Pink", ...
+  const REVISION_COLORS = Object.freeze([
+    Object.freeze({ name: "Blue", hex: "#2b6cb0" }),
+    Object.freeze({ name: "Pink", hex: "#d53f8c" }),
+    Object.freeze({ name: "Yellow", hex: "#b7791f" }),
+    Object.freeze({ name: "Green", hex: "#276749" }),
+    Object.freeze({ name: "Goldenrod", hex: "#975a16" }),
+    Object.freeze({ name: "Buff", hex: "#9c6b30" }),
+    Object.freeze({ name: "Salmon", hex: "#c05621" }),
+    Object.freeze({ name: "Cherry", hex: "#9b2c2c" }),
+    Object.freeze({ name: "Tan", hex: "#7b5e3a" }),
+    Object.freeze({ name: "Ivory", hex: "#8a7d5a" })
+  ]);
+
+  function revisionColorAt(index) {
+    const i = Math.max(0, Math.floor(index) || 0);
+    const base = REVISION_COLORS[i % REVISION_COLORS.length];
+    const cycle = Math.floor(i / REVISION_COLORS.length);
+    const prefix = cycle === 0 ? "" : cycle === 1 ? "2nd " : cycle === 2 ? "3rd " : (cycle + 1) + "th ";
+    return { name: prefix + base.name, hex: base.hex };
+  }
+
+  // Creates the next revision set. dateLabel is a display string the
+  // caller formats (core stays locale-free).
+  function makeRevision(existing, dateLabel, id) {
+    const list = Array.isArray(existing) ? existing : [];
+    const color = revisionColorAt(list.length);
+    return {
+      id: id != null ? String(id) : "rev-" + (list.length + 1),
+      color: color.name,
+      hex: color.hex,
+      date: String(dateLabel || "")
+    };
+  }
+
+  function normalizeRevisions(raw) {
+    return (Array.isArray(raw) ? raw : []).filter(function (rev) {
+      return rev && typeof rev === "object" && rev.id != null;
+    }).map(function (rev, index) {
+      const fallback = revisionColorAt(index);
+      return {
+        id: String(rev.id),
+        color: String(rev.color || fallback.name).slice(0, 60),
+        hex: /^#[0-9a-fA-F]{6}$/.test(String(rev.hex || "")) ? String(rev.hex) : fallback.hex,
+        date: String(rev.date || "").slice(0, 60)
+      };
+    }).slice(0, 100);
+  }
+
+  function normalizeLockedPages(raw) {
+    if (!Array.isArray(raw) || !raw.length) return null;
+    const pages = raw.filter(function (page) {
+      return page && typeof page === "object" && page.firstBlockId != null;
+    }).map(function (page, index) {
+      return {
+        label: String(page.label || (index + 1)).slice(0, 12),
+        firstBlockId: String(page.firstBlockId)
+      };
+    });
+    return pages.length ? pages : null;
+  }
+
+  function revisionByID(revisions, id) {
+    return (Array.isArray(revisions) ? revisions : []).find(function (rev) {
+      return rev && String(rev.id) === String(id);
+    }) || null;
+  }
+
   const WRAP_WIDTH = Object.freeze({
     scene: 60,
     action: 60,
@@ -117,7 +187,9 @@
       type: item.type,
       x: xOverride != null ? xOverride : PDF_X[item.type],
       align: item.type === "transition" ? "right" : "left",
-      bold: item.type === "scene"
+      bold: item.type === "scene",
+      blockId: item.id || "",
+      rev: item.rev || null
     };
   }
 
@@ -128,6 +200,7 @@
         id: block && block.id ? String(block.id) : "",
         type: type,
         dual: type === "character" && Boolean(block && block.dual),
+        rev: block && block.rev != null ? String(block.rev) : null,
         text: displayText(block),
         lines: wrapText(displayText(block), WRAP_WIDTH[type]),
         keepWithNext: type === "scene" || type === "character" || type === "parenthetical",
@@ -323,7 +396,7 @@
       }
     }
 
-    units.forEach(function (unit) {
+    function placeUnit(unit) {
       if (!unit.dual) {
         placeItem(unit.item, items.indexOf(unit.item));
         return;
@@ -344,10 +417,97 @@
       }
       lastCharacter = "";
       if (current.length < pageLines) current.push(null);
+    }
+
+    // Lays out a run of units into fresh pages (used per locked segment
+    // and for the whole script when pages are not locked).
+    function layoutUnits(run) {
+      const savedPages = pages.length;
+      const savedCurrent = current;
+      current = [];
+      lastCharacter = "";
+      run.forEach(placeUnit);
+      if (current.length || pages.length === savedPages) pages.push(current);
+      const laid = pages.splice(savedPages);
+      current = savedCurrent;
+      return laid;
+    }
+
+    const locked = normalizeLockedPages(options && options.lockedPages);
+    if (!locked) {
+      const laid = layoutUnits(units);
+      laid.forEach(function (page, index) { page.label = String(index + 1); });
+      return laid;
+    }
+
+    // Locked pages: each locked page keeps its number. Content is
+    // segmented by the block that headed each locked page; a segment
+    // that outgrows its page spills onto A-pages (12A, 12B), and a
+    // locked page whose heading block was deleted becomes OMITTED.
+    const unitIndexByBlock = {};
+    units.forEach(function (unit, unitIndex) {
+      const members = unit.dual ? unit.items : [unit.item];
+      members.forEach(function (item) {
+        if (item.id && unitIndexByBlock[item.id] == null) unitIndexByBlock[item.id] = unitIndex;
+      });
     });
 
-    if (current.length || !pages.length) pages.push(current);
-    return pages;
+    const anchors = locked.map(function (page) {
+      return { label: page.label, unit: unitIndexByBlock[page.firstBlockId] };
+    });
+
+    const result = [];
+    let cursor = 0;
+    anchors.forEach(function (anchor, anchorIndex) {
+      if (anchor.unit == null || anchor.unit < cursor) {
+        const omitted = [{ text: "OMITTED", type: "action", x: PDF_X.action, align: "left", bold: false, blockId: "", rev: null }];
+        omitted.label = anchor.label;
+        result.push(omitted);
+        return;
+      }
+      // Content before the first anchor (new material added at the very
+      // top) belongs to the first locked page.
+      const start = anchorIndex === 0 ? 0 : anchor.unit;
+      let end = units.length;
+      for (let next = anchorIndex + 1; next < anchors.length; next += 1) {
+        if (anchors[next].unit != null && anchors[next].unit >= anchor.unit) {
+          end = anchors[next].unit;
+          break;
+        }
+      }
+      const segment = units.slice(start, end);
+      cursor = end;
+      if (!segment.length) {
+        const omitted = [{ text: "OMITTED", type: "action", x: PDF_X.action, align: "left", bold: false, blockId: "", rev: null }];
+        omitted.label = anchor.label;
+        result.push(omitted);
+        return;
+      }
+      const laid = layoutUnits(segment);
+      laid.forEach(function (page, pageIndex) {
+        page.label = pageIndex === 0
+          ? anchor.label
+          : anchor.label + String.fromCharCode(64 + pageIndex);
+        result.push(page);
+      });
+    });
+
+    return result.length ? result : [[]];
+  }
+
+  // Snapshots current pagination as locked pages: the block heading
+  // each page, with its page number as the permanent label.
+  function lockPages(blocks, options) {
+    const pages = layoutScript(blocks, { pageSize: options && options.pageSize });
+    return pages.map(function (page, index) {
+      let firstBlockId = "";
+      for (const row of page) {
+        if (!row) continue;
+        const entry = Array.isArray(row) ? row[0] : row;
+        if (entry && entry.blockId) { firstBlockId = entry.blockId; break; }
+      }
+      return { label: String(index + 1), firstBlockId: firstBlockId };
+    }).filter(function (page) { return page.firstBlockId; });
   }
 
   function getStats(blocks, options) {
@@ -378,10 +538,13 @@
       .replace(/'/g, "&apos;");
   }
 
-  function fdxParagraph(block, indent) {
+  function fdxParagraph(block, indent, revisionIDs) {
     const type = normalizeType(block.type);
+    const revAttr = block.rev != null && revisionIDs && revisionIDs[String(block.rev)] != null
+      ? ' RevisionID="' + revisionIDs[String(block.rev)] + '"'
+      : "";
     return indent + '<Paragraph Type="' + escapeXML(ELEMENTS[type].fdx) + '">\n' +
-      indent + "  <Text>" + escapeXML(displayText(block)) + "</Text>\n" +
+      indent + "  <Text" + revAttr + ">" + escapeXML(displayText(block)) + "</Text>\n" +
       indent + "</Paragraph>";
   }
 
@@ -392,14 +555,18 @@
     const groupByStart = {};
     groups.forEach(function (group) { groupByStart[group.start] = group; });
 
+    const revisions = normalizeRevisions(project && project.revisions);
+    const revisionIDs = {};
+    revisions.forEach(function (rev, index) { revisionIDs[rev.id] = index + 1; });
+
     const paragraphs = [];
     for (let i = 0; i < blocks.length;) {
       const group = groupByStart[i];
       if (group) {
         const left = blocks.slice(group.start, group.split)
-          .map(function (block) { return fdxParagraph(block, "        "); }).join("\n");
+          .map(function (block) { return fdxParagraph(block, "        ", revisionIDs); }).join("\n");
         const right = blocks.slice(group.split, group.end)
-          .map(function (block) { return fdxParagraph(block, "        "); }).join("\n");
+          .map(function (block) { return fdxParagraph(block, "        ", revisionIDs); }).join("\n");
         paragraphs.push(
           '    <Paragraph Type="Dual Dialogue">\n' +
           "      <DualDialogue>\n" + left + "\n      </DualDialogue>\n" +
@@ -408,7 +575,7 @@
         );
         i = group.end;
       } else {
-        paragraphs.push(fdxParagraph(blocks[i], "    "));
+        paragraphs.push(fdxParagraph(blocks[i], "    ", revisionIDs));
         i += 1;
       }
     }
@@ -445,8 +612,17 @@
         "  </TitlePage>\n";
     }
 
+    let revisionsXML = "";
+    if (revisions.length) {
+      revisionsXML = "  <Revisions>\n" + revisions.map(function (rev, index) {
+        return '    <Revision ID="' + (index + 1) + '" Color="' + escapeXML(rev.hex) + '"' +
+          ' Name="' + escapeXML(rev.color + (rev.date ? " — " + rev.date : "")) + '"/>';
+      }).join("\n") + "\n  </Revisions>\n";
+    }
+
     return '<?xml version="1.0" encoding="UTF-8" standalone="no"?>\n' +
       '<FinalDraft DocumentType="Script" Template="No" Version="5">\n' +
+      revisionsXML +
       titlePage +
       "  <Content>\n" +
       (paragraphs.length ? paragraphs.join("\n") + "\n" : "") +
@@ -497,6 +673,7 @@
         text: String(block && block.text != null ? block.text : "").replace(/\r/g, "")
       };
       if (type === "character" && block && block.dual) normalized.dual = true;
+      if (block && block.rev != null) normalized.rev = String(block.rev);
       return normalized;
     });
   }
@@ -515,6 +692,9 @@
       contact: String(raw.contact || "").slice(0, 1000),
       draftDate: String(raw.draftDate || "").slice(0, 100),
       pageSize: normalizePageSize(raw.pageSize),
+      revisions: normalizeRevisions(raw.revisions),
+      activeRevisionId: raw.activeRevisionId != null ? String(raw.activeRevisionId) : null,
+      lockedPages: normalizeLockedPages(raw.lockedPages),
       blocks: blocks
     };
   }
@@ -538,6 +718,9 @@
       contact: String(source.contact || "").slice(0, 1000),
       draftDate: String(source.draftDate || "").slice(0, 100),
       pageSize: normalizePageSize(source.pageSize),
+      revisions: normalizeRevisions(source.revisions),
+      activeRevisionId: source.activeRevisionId != null ? String(source.activeRevisionId) : null,
+      lockedPages: normalizeLockedPages(source.lockedPages),
       blocks: blocks,
       snapshots: snapshots,
       updatedAt: new Date().toISOString()
@@ -570,6 +753,10 @@
     if (author) out.push("Author: " + author);
     if (basedOn) out.push("Source: " + basedOn);
     if (draftDate) out.push("Draft date: " + draftDate);
+    const activeRevision = revisionByID(project && project.revisions, project && project.activeRevisionId);
+    if (activeRevision) {
+      out.push("Revision: " + activeRevision.color + (activeRevision.date ? " — " + activeRevision.date : ""));
+    }
     if (contact) {
       const contactLines = contact.split("\n").map(function (line) { return line.trim(); }).filter(Boolean);
       if (contactLines.length) {
@@ -768,6 +955,13 @@
     sceneLocations: sceneLocations,
     dualGroups: dualGroups,
     dualColumns: dualColumns,
-    renameCharacter: renameCharacter
+    renameCharacter: renameCharacter,
+    REVISION_COLORS: REVISION_COLORS,
+    revisionColorAt: revisionColorAt,
+    makeRevision: makeRevision,
+    normalizeRevisions: normalizeRevisions,
+    normalizeLockedPages: normalizeLockedPages,
+    revisionByID: revisionByID,
+    lockPages: lockPages
   });
 });

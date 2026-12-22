@@ -336,3 +336,82 @@ test("normalizeProject keeps dual flags, title fields, page size, snapshots", ()
   assert.equal(project.snapshots.length, 1);
   assert.equal(project.snapshots[0].name, "V1");
 });
+
+function actionBlocks(count, prefix) {
+  return Array.from({ length: count }, (_, i) => ({
+    id: (prefix || "b") + i,
+    type: "action",
+    text: "Line of action number " + i + " with enough words to fill exactly one wrapped line here ok"
+  }));
+}
+
+test("revision colors follow industry order and cycle", () => {
+  assert.equal(Core.revisionColorAt(0).name, "Blue");
+  assert.equal(Core.revisionColorAt(1).name, "Pink");
+  assert.equal(Core.revisionColorAt(9).name, "Ivory");
+  assert.equal(Core.revisionColorAt(10).name, "2nd Blue");
+  const rev = Core.makeRevision([], "Dec 22, 2026", "r1");
+  assert.deepEqual(rev, { id: "r1", color: "Blue", hex: "#2b6cb0", date: "Dec 22, 2026" });
+});
+
+test("locked pages keep numbers and spill overflow onto A-pages", () => {
+  const blocks = actionBlocks(120);
+  const locked = Core.lockPages(blocks, {});
+  assert.ok(locked.length > 2);
+  assert.equal(locked[0].firstBlockId, "b0");
+
+  const inserted = actionBlocks(60, "new");
+  const grown = blocks.slice(0, 11).concat(inserted, blocks.slice(11));
+  const pages = Core.layoutScript(grown, { lockedPages: locked });
+  const labels = pages.map((page) => page.label);
+  assert.equal(labels[0], "1");
+  assert.ok(labels.includes("1A"), "overflow becomes A-pages: " + labels.join(","));
+  assert.ok(labels.includes("2"), "locked page 2 keeps its number");
+  assert.equal(labels[labels.length - 1], String(locked.length));
+});
+
+test("deleted locked page head becomes OMITTED, numbers preserved", () => {
+  const blocks = actionBlocks(120);
+  const locked = Core.lockPages(blocks, {});
+  const head = locked[1].firstBlockId;
+  const cut = blocks.filter((b) => b.id !== head);
+  const pages = Core.layoutScript(cut, { lockedPages: locked });
+  const omitted = pages.find((page) => page.label === "2");
+  assert.ok(omitted, "page 2 still exists");
+  assert.equal(omitted[0].text, "OMITTED");
+});
+
+test("revision tags reach layout lines and survive normalizeProject", () => {
+  const blocks = actionBlocks(10);
+  blocks[3].rev = "r1";
+  const pages = Core.layoutScript(blocks, {});
+  const revLine = pages[0].find((row) => row && !Array.isArray(row) && row.rev === "r1");
+  assert.ok(revLine, "revised line is tagged in layout");
+
+  const project = Core.normalizeProject({
+    blocks,
+    revisions: [{ id: "r1", color: "Blue", hex: "#2b6cb0", date: "Dec 22, 2026" }],
+    activeRevisionId: "r1",
+    lockedPages: [{ label: "1", firstBlockId: "b0" }]
+  });
+  assert.equal(project.blocks[3].rev, "r1");
+  assert.equal(project.revisions[0].color, "Blue");
+  assert.equal(project.activeRevisionId, "r1");
+  assert.equal(project.lockedPages[0].label, "1");
+});
+
+test("FDX carries revision IDs and Fountain names the active revision", () => {
+  const project = {
+    title: "T",
+    blocks: [
+      { id: "1", type: "scene", text: "INT. X - DAY" },
+      { id: "2", type: "action", text: "Something changed.", rev: "r1" }
+    ],
+    revisions: [{ id: "r1", color: "Blue", hex: "#2b6cb0", date: "Dec 22, 2026" }],
+    activeRevisionId: "r1"
+  };
+  const fdx = Core.buildFDX(project);
+  assert.match(fdx, /<Revision ID="1" Color="#2b6cb0" Name="Blue — Dec 22, 2026"\/>/);
+  assert.match(fdx, /<Text RevisionID="1">Something changed\.<\/Text>/);
+  assert.match(Core.buildFountain(project), /Revision: Blue — Dec 22, 2026/);
+});

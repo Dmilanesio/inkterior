@@ -57,6 +57,11 @@
     zoomLabel: byID("zoomLabel"),
     typewriterToggle: byID("typewriterToggle"),
     focusToggle: byID("focusToggle"),
+    revisionList: byID("revisionList"),
+    revisionCount: byID("revisionCount"),
+    revisionBtn: byID("revisionBtn"),
+    lockPagesBtn: byID("lockPagesBtn"),
+    clearRevisionsBtn: byID("clearRevisionsBtn"),
     snapshotBtn: byID("snapshotBtn"),
     snapshotList: byID("snapshotList"),
     snapshotCount: byID("snapshotCount"),
@@ -484,7 +489,9 @@
 
   function updateBlockClasses(element, block) {
     const isEmpty = !String(block.text || "").trim();
-    element.className = "block type-" + block.type + (isEmpty ? " empty" : "");
+    element.className = "block type-" + block.type + (isEmpty ? " empty" : "") + (block.rev ? " revised" : "");
+    const rev = Core.revisionByID(state && state.revisions, block.rev);
+    if (rev) element.style.setProperty("--rev-color", rev.hex);
     element.dataset.type = block.type;
     element.dataset.placeholder = Core.ELEMENTS[block.type].placeholder;
     element.dataset.label = Core.ELEMENTS[block.type].label;
@@ -549,6 +556,7 @@
     if (isDesktop) updateSaveIndicator();
     updateStats();
     renderSnapshots();
+    renderRevisions();
   }
 
   function updateActiveScene() {
@@ -601,7 +609,7 @@
   }
 
   function updateStats() {
-    const stats = Core.getStats(state.blocks, { pageSize: state.pageSize });
+    const stats = Core.getStats(state.blocks, { pageSize: state.pageSize, lockedPages: state.lockedPages });
     ui.pageStat.textContent = String(stats.pages);
     ui.wordStat.textContent = stats.words.toLocaleString();
     ui.runtimeStat.textContent = String(stats.minutes);
@@ -615,6 +623,10 @@
     const text = element.innerText.replace(/\r/g, "").replace(/\n+/g, " ");
     if (block.text !== text) {
       block.text = text;
+      tagRevision(block);
+      element.classList.toggle("revised", Boolean(block.rev));
+      const rev = Core.revisionByID(state.revisions, block.rev);
+      if (rev) element.style.setProperty("--rev-color", rev.hex);
       scheduleSave();
       updateStats();
     }
@@ -631,6 +643,7 @@
     const nextType = Core.normalizeType(type);
     if (block.type !== nextType) recordHistory();
     const wasDual = Boolean(Core.dualColumns(state.blocks)[block.id]);
+    if (block.type !== nextType) tagRevision(block);
     block.type = nextType;
     if (nextType !== "character") delete block.dual;
     if (wasDual || block.dual) {
@@ -682,6 +695,7 @@
     if (index < 0) return;
     recordHistory();
     const block = { id: makeID(), type: Core.normalizeType(type), text: "" };
+    tagRevision(block);
     state.blocks.splice(index + 1, 0, block);
     renderBlocks();
     focusBlock(block.id, "end");
@@ -1399,6 +1413,112 @@
     if (resolve) resolve(value);
   }
 
+  // ---- Revision mode ----
+  // Starting a revision locks page numbers at current pagination (first
+  // revision only) and tags every block edited while it is active.
+  // Changed lines print in the revision color with a right-margin
+  // asterisk; overflow spills onto A-pages instead of renumbering.
+  function activeRevision() {
+    return Core.revisionByID(state.revisions, state.activeRevisionId);
+  }
+
+  function tagRevision(block) {
+    if (block && state.activeRevisionId) block.rev = state.activeRevisionId;
+  }
+
+  function revisionDateLabel() {
+    return new Date().toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+  }
+
+  function startRevision() {
+    if (!Array.isArray(state.revisions)) state.revisions = [];
+    if (!state.lockedPages) {
+      state.lockedPages = Core.lockPages(state.blocks, { pageSize: state.pageSize });
+    }
+    const revision = Core.makeRevision(state.revisions, revisionDateLabel(), makeID());
+    state.revisions.push(revision);
+    state.activeRevisionId = revision.id;
+    scheduleSave();
+    renderRevisions();
+    updateStats();
+    showToast(revision.color + " revision started. Page numbers are locked; changed lines get an asterisk.");
+  }
+
+  function endRevision() {
+    const revision = activeRevision();
+    state.activeRevisionId = null;
+    scheduleSave();
+    renderRevisions();
+    showToast((revision ? revision.color + " revision" : "Revision") + " ended. Marks and locked pages stay until you clear them.");
+  }
+
+  function unlockPages() {
+    if (!window.confirm("Unlock page numbers? Pages will renumber freely again. Revision marks stay.")) return;
+    state.lockedPages = null;
+    scheduleSave();
+    renderRevisions();
+    updateStats();
+    showToast("Page numbers unlocked.");
+  }
+
+  function clearRevisionMarks() {
+    if (!window.confirm("Clear all revision marks and revision history? The script text does not change.")) return;
+    state.blocks.forEach(function (block) { delete block.rev; });
+    state.revisions = [];
+    state.activeRevisionId = null;
+    scheduleSave();
+    renderBlocks();
+    renderRevisions();
+    showToast("Revision marks cleared. Back to a white draft.");
+  }
+
+  function renderRevisions() {
+    if (!ui.revisionList) return;
+    const revisions = Array.isArray(state.revisions) ? state.revisions : [];
+    const active = activeRevision();
+    if (ui.revisionCount) {
+      ui.revisionCount.textContent = active
+        ? active.color.toUpperCase()
+        : revisions.length ? revisions[revisions.length - 1].color.toUpperCase() : "WHITE";
+    }
+    ui.revisionList.replaceChildren();
+    if (!revisions.length) {
+      const note = document.createElement("p");
+      note.className = "empty-scene-note";
+      note.textContent = "White draft. Start a revision to lock page numbers and asterisk changed lines, production-style.";
+      ui.revisionList.appendChild(note);
+    } else {
+      revisions.slice().reverse().forEach(function (revision) {
+        const row = document.createElement("div");
+        row.className = "revision-item" + (active && revision.id === active.id ? " active" : "");
+        row.style.setProperty("--rev-color", revision.hex);
+        const chip = document.createElement("span");
+        chip.className = "revision-chip";
+        const name = document.createElement("span");
+        name.className = "revision-name";
+        name.textContent = revision.color + (active && revision.id === active.id ? " (active)" : "");
+        const when = document.createElement("span");
+        when.className = "revision-when";
+        when.textContent = revision.date || "";
+        row.append(chip, name, when);
+        ui.revisionList.appendChild(row);
+      });
+      if (state.lockedPages) {
+        const note = document.createElement("p");
+        note.className = "empty-scene-note";
+        note.textContent = "Page numbers locked (" + state.lockedPages.length + " pages). Overflow becomes A-pages.";
+        ui.revisionList.appendChild(note);
+      }
+    }
+    if (ui.revisionBtn) {
+      ui.revisionBtn.textContent = active
+        ? "End " + active.color + " revision"
+        : "+ Start " + Core.revisionColorAt(revisions.length).name + " revision";
+    }
+    if (ui.lockPagesBtn) ui.lockPagesBtn.hidden = !state.lockedPages;
+    if (ui.clearRevisionsBtn) ui.clearRevisionsBtn.hidden = !revisions.length;
+  }
+
   function snapshotName() {
     const now = new Date();
     return "Snapshot — " + now.toLocaleDateString() + " " +
@@ -1417,6 +1537,9 @@
       contact: state.contact || "",
       draftDate: state.draftDate || "",
       pageSize: Core.normalizePageSize(state.pageSize),
+      revisions: JSON.parse(JSON.stringify(state.revisions || [])),
+      activeRevisionId: state.activeRevisionId || null,
+      lockedPages: state.lockedPages ? JSON.parse(JSON.stringify(state.lockedPages)) : null,
       blocks: JSON.parse(JSON.stringify(state.blocks))
     });
     if (state.snapshots.length > 50) state.snapshots = state.snapshots.slice(-50);
@@ -1448,6 +1571,9 @@
     state.contact = snapshot.contact || "";
     state.draftDate = snapshot.draftDate || "";
     state.pageSize = Core.normalizePageSize(snapshot.pageSize);
+    state.revisions = Core.normalizeRevisions(snapshot.revisions);
+    state.activeRevisionId = snapshot.activeRevisionId || null;
+    state.lockedPages = Core.normalizeLockedPages(snapshot.lockedPages);
     state.blocks = JSON.parse(JSON.stringify(snapshot.blocks));
     renderProject();
     scheduleSave();
@@ -1542,6 +1668,9 @@
       { label: "Find and replace", hint: "Ctrl+F", run: openFindBar },
       { label: "Toggle dual dialogue on this character", hint: "Ctrl+D", run: toggleDual },
       { label: "Take a snapshot", run: requestSnapshot },
+      { label: activeRevision() ? "End " + activeRevision().color + " revision" : "Start " + Core.revisionColorAt((state.revisions || []).length).name + " revision", run: function () { if (activeRevision()) endRevision(); else startRevision(); } },
+      { label: "Unlock page numbers", run: unlockPages },
+      { label: "Clear revision marks", run: clearRevisionMarks },
       { label: "Toggle typewriter scrolling", hint: settings.typewriter ? "On" : "Off", run: function () { settings.typewriter = !settings.typewriter; saveSettings(); applySettings(); showToast("Typewriter scrolling " + (settings.typewriter ? "on" : "off") + "."); } },
       { label: "Toggle focus mode", hint: settings.focus ? "On" : "Off", run: function () { settings.focus = !settings.focus; saveSettings(); applySettings(); showToast("Focus mode " + (settings.focus ? "on" : "off") + "."); } },
       { label: "Zoom in", hint: "Ctrl+=", run: function () { setZoom(settings.zoom + 0.1); } },
@@ -1761,7 +1890,9 @@
       const geometry = Core.PAGE_SIZES[pageSize];
       const centerX = geometry.width / 2;
       const doc = new JsPDF({ orientation: "portrait", unit: "pt", format: pageSize === "a4" ? "a4" : "letter", compress: true });
-      const pages = Core.layoutScript(state.blocks, { pageSize: pageSize });
+      const pages = Core.layoutScript(state.blocks, { pageSize: pageSize, lockedPages: state.lockedPages });
+      const latestRevision = (state.revisions && state.revisions.length)
+        ? state.revisions[state.revisions.length - 1] : null;
       doc.setFont("courier", "normal");
       doc.setFontSize(12);
 
@@ -1799,6 +1930,12 @@
       if (state.draftDate) {
         doc.text(state.draftDate, geometry.width - 72, geometry.height - 72, { align: "right" });
       }
+      if (latestRevision) {
+        doc.text(
+          latestRevision.color.toUpperCase() + " REVISION" + (latestRevision.date ? " — " + latestRevision.date : ""),
+          geometry.width - 72, geometry.height - 88, { align: "right" }
+        );
+      }
 
       pages.forEach(function (lines) {
         doc.addPage(pageSize === "a4" ? "a4" : "letter", "portrait");
@@ -1807,17 +1944,35 @@
           // A dual-dialogue row is an array of lines sharing one y.
           (Array.isArray(line) ? line : [line]).forEach(function (entry) {
             doc.setFont("courier", entry.bold ? "bold" : "normal");
+            const rev = Core.revisionByID(state.revisions, entry.rev);
+            if (rev) {
+              const rgb = [1, 3, 5].map(function (i) { return parseInt(rev.hex.slice(i, i + 2), 16); });
+              doc.setTextColor(rgb[0], rgb[1], rgb[2]);
+            } else {
+              doc.setTextColor(0, 0, 0);
+            }
             doc.text(entry.text, entry.x, 72 + lineIndex * 12, { align: entry.align });
+            if (rev) doc.text("*", geometry.width - 54, 72 + lineIndex * 12);
+            doc.setTextColor(0, 0, 0);
           });
         });
       });
 
-      for (let pageIndex = 1; pageIndex < pages.length; pageIndex += 1) {
+      pages.forEach(function (lines, pageIndex) {
         doc.setPage(pageIndex + 2);
         doc.setFont("courier", "normal");
         doc.setFontSize(12);
-        doc.text(String(pageIndex + 1), geometry.width - 72, 36, { align: "right" });
-      }
+        const label = lines.label || String(pageIndex + 1);
+        if (label !== "1") {
+          doc.text(label + ".", geometry.width - 72, 36, { align: "right" });
+        }
+        if (latestRevision) {
+          doc.text(
+            latestRevision.color.toUpperCase() + " REVISION" + (latestRevision.date ? " — " + latestRevision.date : ""),
+            108, 36
+          );
+        }
+      });
 
       doc.setProperties({
         title: state.title,
@@ -1958,6 +2113,9 @@
       applySettings();
     });
     if (ui.snapshotBtn) ui.snapshotBtn.addEventListener("click", requestSnapshot);
+    if (ui.revisionBtn) ui.revisionBtn.addEventListener("click", function () { if (activeRevision()) endRevision(); else startRevision(); });
+    if (ui.lockPagesBtn) ui.lockPagesBtn.addEventListener("click", unlockPages);
+    if (ui.clearRevisionsBtn) ui.clearRevisionsBtn.addEventListener("click", clearRevisionMarks);
     if (ui.dualBtn) ui.dualBtn.addEventListener("click", toggleDual);
     if (ui.paletteInput) {
       ui.paletteInput.addEventListener("input", filterPalette);
@@ -2197,7 +2355,8 @@
   // Read-only hooks for automated verification and advanced local backups.
   window.DraftlightApp = Object.freeze({
     getProject: function () { return state ? JSON.parse(JSON.stringify(state)) : null; },
-    getLayout: function () { return Core.layoutScript(state.blocks, { pageSize: state.pageSize }); },
+    getLayout: function () { return Core.layoutScript(state.blocks, { pageSize: state.pageSize, lockedPages: state.lockedPages }); },
+    getRevisions: function () { return JSON.parse(JSON.stringify({ revisions: state.revisions || [], activeRevisionId: state.activeRevisionId || null, lockedPages: state.lockedPages || null })); },
     getSettings: function () { return JSON.parse(JSON.stringify(settings)); },
     getSaveState: function () {
       return {

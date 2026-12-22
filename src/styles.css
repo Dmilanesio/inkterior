@@ -554,3 +554,22 @@ html[data-theme="light"] .autocomplete-item { color: #333a4d; }
 html[data-theme="light"] .autocomplete-item:hover { background: #eceef4; }
 html[data-theme="light"] .autocomplete-item.active { color: #3d3480; }
 html[data-theme="light"] .toast { color: #1d2129; background: #ffffff; border-color: #ccd1de; }
+
+/* Revision mode: changed blocks carry their revision color and an
+   asterisk in the right margin, like a production draft. */
+.block.revised { position: relative; box-shadow: inset 3px 0 0 var(--rev-color, currentColor); }
+.block.revised::after {
+  content: "*";
+  position: absolute;
+  right: -1.4em;
+  top: 0;
+  color: var(--rev-color, currentColor);
+  font-weight: 700;
+  pointer-events: none;
+}
+.revision-list { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.revision-item { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 6px; border-radius: 6px; }
+.revision-item.active { outline: 1px solid var(--rev-color, currentColor); }
+.revision-chip { width: 12px; height: 12px; border-radius: 3px; background: var(--rev-color, #888); flex: none; }
+.revision-name { font-weight: 600; }
+.revision-when { opacity: 0.7; margin-left: auto; }
