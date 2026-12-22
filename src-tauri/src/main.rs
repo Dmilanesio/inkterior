@@ -366,7 +366,7 @@ fn open_document(
 }
 
 #[tauri::command]
-fn open_file(app: AppHandle, state: State<AppState>) -> Result<Value, String> {
+async fn open_file(app: AppHandle, state: State<AppState>) -> Result<Value, String> {
     open_document(&app, &state, None)
 }
 
@@ -415,7 +415,7 @@ fn set_current_document(
 }
 
 #[tauri::command]
-fn save_document(
+async fn save_document(
     app: AppHandle,
     state: State<AppState>,
     contents: String,
@@ -692,7 +692,11 @@ fn base64_decode(input: &str) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-fn export_file(app: AppHandle, filename: String, contents_base64: String) -> Result<Value, String> {
+async fn export_file(
+    app: AppHandle,
+    filename: String,
+    contents_base64: String,
+) -> Result<Value, String> {
     let emit_result = |state_name: &str, name: &str, error: Option<String>| {
         let mut payload = json!({ "state": state_name, "filename": name });
         if let Some(e) = error {
