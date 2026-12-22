@@ -158,12 +158,12 @@
 
   function updateDocumentTitle() {
     if (!isDesktop) {
-      document.title = (state.title || "Untitled Screenplay") + " — Draftlight";
+      document.title = (state.title || "Untitled Screenplay") + " — Inkterior";
       return;
     }
     const dirtyMark = documentState.dirty ? "*" : "";
     const fileLabel = documentState.fileName ? " — " + documentState.fileName : "";
-    document.title = dirtyMark + (state.title || "Untitled Screenplay") + fileLabel + " — Draftlight";
+    document.title = dirtyMark + (state.title || "Untitled Screenplay") + fileLabel + " — Inkterior";
   }
 
   function updateSaveIndicator() {
@@ -234,7 +234,7 @@
       if (saved) return Core.normalizeProject(JSON.parse(saved));
     } catch (error) {
       storageAvailable = false;
-      console.warn("Draftlight could not read local autosave:", error);
+      console.warn("Inkterior could not read local autosave:", error);
     }
     return Core.createEmptyProject(makeID);
   }
@@ -252,7 +252,7 @@
     } catch (error) {
       storageAvailable = false;
       setSaveStatus("error", "Autosave unavailable — use Backup");
-      console.warn("Draftlight could not write local autosave:", error);
+      console.warn("Inkterior could not write local autosave:", error);
       return false;
     }
   }
@@ -266,7 +266,7 @@
       saveTimer = window.setTimeout(function () {
         saveTimer = null;
         queueRecoveryWrite().catch(function (error) {
-          console.warn("Draftlight recovery write failed:", error);
+          console.warn("Inkterior recovery write failed:", error);
           setSaveStatus("error", "Recovery unavailable — save a file");
         });
       }, 450);
@@ -1026,7 +1026,7 @@
     try {
       const result = await window.DraftlightDesktop.saveDocument(contents, {
         saveAs: Boolean(saveAs || !documentState.filePath),
-        suggestedName: baseFilename() + ".draftlight"
+        suggestedName: baseFilename() + ".inkterior"
       });
       if (result.canceled) {
         showToast("Save canceled.");
@@ -1049,7 +1049,7 @@
       if (recoveryError) showToast("File saved, but recovery could not be updated: " + recoveryError.message, true);
       return !documentState.dirty;
     } catch (error) {
-      console.error("Draftlight save error:", error);
+      console.error("Inkterior save error:", error);
       showToast("Save failed: " + error.message, true);
       return false;
     } finally {
@@ -1069,7 +1069,7 @@
       console.warn("Recovery flush before export failed:", error);
     }
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json;charset=utf-8" });
-    downloadBlob(blob, baseFilename() + ".draftlight");
+    downloadBlob(blob, baseFilename() + ".inkterior");
     notifyDownload("Copy exported. The working document is unchanged.");
   }
 
@@ -1222,7 +1222,7 @@
   function saveBackup() {
     saveLocal();
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json;charset=utf-8" });
-    downloadBlob(blob, baseFilename() + ".draftlight");
+    downloadBlob(blob, baseFilename() + ".inkterior");
     notifyDownload("Backup downloaded. Keep it with your script files.");
   }
 
@@ -1266,7 +1266,7 @@
     const text = result.contents;
     const isFDX = /\.fdx$/i.test(fileName) || /^\s*<\?xml[\s\S]*?<FinalDraft/i.test(text) || /^\s*<FinalDraft/i.test(text);
     const isFountain = !isFDX && /\.(fountain|txt)$/i.test(fileName);
-    const isNative = /\.draftlight$/i.test(fileName);
+    const isNative = /\.(inkterior|draftlight)$/i.test(fileName);
     let imported;
 
     if (isFDX) imported = parseFDX(text, fileName);
@@ -1276,7 +1276,7 @@
       if (!imported.blocks.length) throw new Error("No screenplay elements found in that Fountain file.");
     } else {
       imported = JSON.parse(text);
-      if (!imported || !Array.isArray(imported.blocks)) throw new Error("This file does not contain a Draftlight blocks array.");
+      if (!imported || !Array.isArray(imported.blocks)) throw new Error("This file does not contain an Inkterior blocks array.");
     }
 
     return {
@@ -1313,7 +1313,7 @@
       const result = await window.DraftlightDesktop.openFile();
       await openDesktopResult(result);
     } catch (error) {
-      console.error("Draftlight open error:", error);
+      console.error("Inkterior open error:", error);
       showToast("Could not open that file: " + error.message, true);
     } finally {
       navigationLock = false;
@@ -1344,7 +1344,7 @@
     ui.exportCopyBtn.hidden = false;
     ui.saveAsShortcutRow.hidden = false;
     ui.saveShortcutLabel.textContent = "Save to current file (Save As if pathless)";
-    byID("storageNote").textContent = "Draftlight documents are .draftlight files on your PC. Ctrl+S saves in place; Ctrl+Shift+S is Save As. Debounced app-data snapshots are crash recovery, not the document. Existing localStorage scripts migrate as unsaved, pathless documents without deleting the legacy value.";
+    byID("storageNote").textContent = "Inkterior documents are .inkterior files (older .draftlight files open too) on your PC. Ctrl+S saves in place; Ctrl+Shift+S is Save As. Debounced app-data snapshots are crash recovery, not the document. Existing localStorage scripts migrate as unsaved, pathless documents without deleting the legacy value.";
   }
 
   async function migrateLegacyProject(raw, startup) {
@@ -1373,7 +1373,7 @@
     if (startup.lastFile && startup.lastFile.exists) {
       try {
         const imported = JSON.parse(startup.lastFile.contents);
-        if (!imported || !Array.isArray(imported.blocks)) throw new Error("Invalid Draftlight project");
+        if (!imported || !Array.isArray(imported.blocks)) throw new Error("Invalid Inkterior project");
         await window.DraftlightDesktop.setCurrentDocument(startup.lastFile.path);
         state = Core.normalizeProject(imported);
         setCleanDocument(startup.lastFile.path);
@@ -1558,7 +1558,7 @@
   async function requestSnapshot() {
     const name = await askInput({
       title: "Take a snapshot",
-      label: "Name this version of the script. Snapshots travel inside the .draftlight file.",
+      label: "Name this version of the script. Snapshots travel inside the .inkterior file.",
       value: snapshotName(),
       confirmLabel: "Save snapshot"
     });
@@ -1864,7 +1864,7 @@
         if (!imported.blocks.length) throw new Error("No screenplay elements found in that Fountain file.");
       } else imported = JSON.parse(text);
       if (!isFDX && !isFountain && (!imported || !Array.isArray(imported.blocks))) {
-        throw new Error("This backup does not contain a Draftlight blocks array.");
+        throw new Error("This backup does not contain an Inkterior blocks array.");
       }
 
       if (hasScriptContent() && !window.confirm("Open “" + file.name + "”? The current script will be replaced in autosave. Download a backup first if you want to keep it.")) return;
@@ -1876,7 +1876,7 @@
       ui.pageScroll.scrollTo({ top: 0, behavior: "smooth" });
       showToast("Opened " + file.name + (isFDX ? " — basic Final Draft formatting imported." : isFountain ? " — Fountain script imported." : "."));
     } catch (error) {
-      console.error("Draftlight import error:", error);
+      console.error("Inkterior import error:", error);
       showToast("Could not open that file: " + error.message, true);
     }
   }
@@ -1986,7 +1986,7 @@
         title: state.title,
         subject: "Screenplay",
         author: state.author,
-        creator: "Draftlight Offline Screenwriting"
+        creator: "Inkterior Offline Screenwriting"
       });
       if (isDesktop && typeof window.DraftlightDesktop.exportFile === "function") {
         await window.DraftlightDesktop.exportFile(baseFilename() + ".pdf", doc.output("arraybuffer"));
@@ -1995,7 +1995,7 @@
       }
       notifyDownload("PDF exported — title page plus " + pages.length + (pages.length === 1 ? " page" : " pages") + ".");
     } catch (error) {
-      console.error("Draftlight PDF export error:", error);
+      console.error("Inkterior PDF export error:", error);
       showToast("PDF export failed: " + error.message, true);
     }
   }
@@ -2012,7 +2012,7 @@
       downloadBlob(blob, baseFilename() + ".fdx");
       notifyDownload("Final Draft .fdx exported.");
     } catch (error) {
-      console.error("Draftlight FDX export error:", error);
+      console.error("Inkterior FDX export error:", error);
       showToast("Final Draft export failed: " + error.message, true);
     }
   }
@@ -2028,7 +2028,7 @@
       downloadBlob(blob, baseFilename() + ".fountain");
       notifyDownload("Fountain file exported.");
     } catch (error) {
-      console.error("Draftlight Fountain export error:", error);
+      console.error("Inkterior Fountain export error:", error);
       showToast("Fountain export failed: " + error.message, true);
     }
   }
@@ -2303,7 +2303,7 @@
 
   async function init() {
     if (!Core) {
-      showToast("Draftlight could not start because its local core script is missing.", true);
+      showToast("Inkterior could not start because its local core script is missing.", true);
       return;
     }
 
@@ -2348,7 +2348,7 @@
         if (!legacyRaw && !migrationDone) window.localStorage.setItem(MIGRATION_KEY, "1");
       }
     } catch (error) {
-      console.error("Draftlight desktop startup failed:", error);
+      console.error("Inkterior desktop startup failed:", error);
       showToast("Startup could not complete safely. Existing app data was not deleted. " + error.message, true);
       if (!ui.editor.children.length) {
         state = loadInitialProject();
@@ -2387,7 +2387,7 @@
   });
 
   init().catch(function (error) {
-    console.error("Draftlight initialization failed:", error);
-    showToast("Draftlight could not start safely: " + error.message, true);
+    console.error("Inkterior initialization failed:", error);
+    showToast("Inkterior could not start safely: " + error.message, true);
   });
 })();

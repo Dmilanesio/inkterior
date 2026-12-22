@@ -318,7 +318,7 @@ fn open_document(
     if let Some(path) = &file_path {
         let inner = state.0.lock().unwrap();
         if !path_allowed(app, &inner, path) {
-            return Err("This file is not in Draftlight's recent documents".to_string());
+            return Err("This file is not in Inkterior's recent documents".to_string());
         }
     }
     if file_path.is_none() {
@@ -331,10 +331,10 @@ fn open_document(
         let mut builder = app
             .dialog()
             .file()
-            .set_title("Open Draftlight document")
+            .set_title("Open Inkterior document")
             .add_filter(
-                "Draftlight and screenplay files",
-                &["draftlight", "json", "fdx", "fountain", "txt"],
+                "Inkterior and screenplay files",
+                &["inkterior", "draftlight", "json", "fdx", "fountain", "txt"],
             )
             .add_filter("All files", &["*"]);
         if let Ok(downloads) = app.path().download_dir() {
@@ -386,9 +386,7 @@ fn set_current_document(
         {
             let inner = state.0.lock().unwrap();
             if !path_allowed(&app, &inner, &resolved) {
-                return Err(
-                    "The document path was not opened or recorded by Draftlight".to_string()
-                );
+                return Err("The document path was not opened or recorded by Inkterior".to_string());
             }
         }
         {
@@ -427,9 +425,9 @@ fn save_document(
         return Err("Invalid document contents".to_string());
     }
     let project: Value =
-        serde_json::from_str(&contents).map_err(|_| "Invalid Draftlight project".to_string())?;
+        serde_json::from_str(&contents).map_err(|_| "Invalid Inkterior project".to_string())?;
     if !project.get("blocks").map(|b| b.is_array()).unwrap_or(false) {
-        return Err("Invalid Draftlight project".to_string());
+        return Err("Invalid Inkterior project".to_string());
     }
 
     let save_as = options
@@ -452,7 +450,7 @@ fn save_document(
             .as_ref()
             .and_then(|o| o.get("suggestedName"))
             .and_then(|v| v.as_str())
-            .unwrap_or("Untitled Screenplay.draftlight")
+            .unwrap_or("Untitled Screenplay.inkterior")
             .chars()
             .map(|c| {
                 if "<>:\"/\\|?*".contains(c) || (c as u32) < 0x20 {
@@ -467,8 +465,8 @@ fn save_document(
         let mut builder = app
             .dialog()
             .file()
-            .set_title("Save Draftlight document")
-            .add_filter("Draftlight document", &["draftlight"]);
+            .set_title("Save Inkterior document")
+            .add_filter("Inkterior document", &["inkterior", "draftlight"]);
         if let Some(current_path) = &current {
             if let Some(parent) = current_path.parent() {
                 builder = builder.set_directory(parent.to_path_buf());
@@ -494,7 +492,7 @@ fn save_document(
     }
     let mut target = target.ok_or("No save path")?;
     if target.extension().is_none() {
-        target.set_extension("draftlight");
+        target.set_extension("inkterior");
     }
     let mtime = atomic_write(&target, &contents)?;
     {
@@ -618,8 +616,8 @@ fn filters_for_filename(filename: &str) -> (&'static str, &'static [&'static str
         ("Final Draft script", &["fdx"])
     } else if lower.ends_with(".fountain") {
         ("Fountain script", &["fountain"])
-    } else if lower.ends_with(".draftlight") {
-        ("Draftlight document", &["draftlight"])
+    } else if lower.ends_with(".inkterior") || lower.ends_with(".draftlight") {
+        ("Inkterior document", &["inkterior", "draftlight"])
     } else {
         ("All files", &["*"])
     }
@@ -721,7 +719,7 @@ fn export_file(app: AppHandle, filename: String, contents_base64: String) -> Res
         let mut builder = app
             .dialog()
             .file()
-            .set_title("Export Draftlight file")
+            .set_title("Export Inkterior file")
             .add_filter(filter_name, extensions)
             .set_file_name(&filename);
         if let Ok(downloads) = app.path().download_dir() {
@@ -805,5 +803,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("error while running Draftlight");
+        .expect("error while running Inkterior");
 }

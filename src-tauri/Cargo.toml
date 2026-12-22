@@ -1,7 +1,7 @@
 [package]
-name = "draftlight"
-version = "1.5.0"
-description = "Draftlight — offline screenwriting app"
+name = "inkterior"
+version = "1.6.0"
+description = "Inkterior — offline screenwriting app"
 edition = "2021"
 
 [build-dependencies]

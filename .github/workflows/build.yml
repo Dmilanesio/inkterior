@@ -1,4 +1,4 @@
-name: Build Draftlight (Windows ARM64)
+name: Build Inkterior (Windows ARM64)
 
 on:
   workflow_dispatch:
@@ -36,11 +36,11 @@ jobs:
 
       - name: Report exe size
         shell: pwsh
-        run: Get-Item src-tauri/target/release/draftlight.exe | Select-Object Name, Length
+        run: Get-Item src-tauri/target/release/inkterior.exe | Select-Object Name, Length
 
       - name: Upload exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Draftlight-arm64-exe
-          path: src-tauri/target/release/draftlight.exe
+          name: Inkterior-arm64-exe
+          path: src-tauri/target/release/inkterior.exe
           if-no-files-found: error

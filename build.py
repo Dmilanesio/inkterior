@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the double-click, fully offline Draftlight.html file."""
+"""Build the double-click, fully offline Inkterior.html file."""
 from pathlib import Path
 import re
 
@@ -36,7 +36,7 @@ def main() -> None:
     if "/*__" in html:
         raise RuntimeError("An unresolved template marker remains")
 
-    output = ROOT / "Draftlight.html"
+    output = ROOT / "Inkterior.html"
     output.write_text(html, encoding="utf-8")
     print(f"Built {output} ({output.stat().st_size:,} bytes)")
 
