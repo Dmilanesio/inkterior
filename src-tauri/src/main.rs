@@ -366,7 +366,7 @@ fn open_document(
 }
 
 #[tauri::command]
-async fn open_file(app: AppHandle, state: State<AppState>) -> Result<Value, String> {
+async fn open_file(app: AppHandle, state: State<'_, AppState>) -> Result<Value, String> {
     open_document(&app, &state, None)
 }
 
@@ -417,7 +417,7 @@ fn set_current_document(
 #[tauri::command]
 async fn save_document(
     app: AppHandle,
-    state: State<AppState>,
+    state: State<'_, AppState>,
     contents: String,
     options: Option<Value>,
 ) -> Result<Value, String> {
