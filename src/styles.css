@@ -300,6 +300,7 @@ kbd { display: inline-block; padding: 2px 5px; color: #aab1bf; background: #1b20
 .shortcuts-dialog {
   width: min(560px, calc(100vw - 40px));
   max-height: calc(100vh - 60px);
+  overflow-y: auto;
   padding: 26px;
   color: var(--text);
   background: #151922;

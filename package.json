@@ -1,7 +1,7 @@
 {
   "name": "inkterior-offline-screenwriting",
   "productName": "Inkterior",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "A native offline Windows screenwriting app with PDF, Final Draft, and Fountain export",
   "main": "desktop/main.js",

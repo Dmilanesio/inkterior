@@ -385,6 +385,7 @@
     history.undo.push(json);
     if (history.undo.length > 100) history.undo.shift();
     history.redo.length = 0;
+    if (typeof updateUndoButtons === "function") updateUndoButtons();
   }
 
   function flushTypingSnapshot() {
@@ -423,6 +424,12 @@
     refreshFindMatches(false);
   }
 
+  function updateUndoButtons() {
+    const u = byID("undoBtn"), r = byID("redoBtn");
+    if (u) u.disabled = !history.undo.length;
+    if (r) r.disabled = !history.redo.length;
+  }
+
   function undo() {
     flushTypingSnapshot();
     if (!history.undo.length) {
@@ -431,6 +438,7 @@
     }
     history.redo.push(snapshotBlocks());
     restoreSnapshot(history.undo.pop());
+    updateUndoButtons();
   }
 
   function redo() {
@@ -441,6 +449,7 @@
     }
     history.undo.push(snapshotBlocks());
     restoreSnapshot(history.redo.pop());
+    updateUndoButtons();
   }
 
   function getBlockByID(id) {
@@ -2163,6 +2172,9 @@
       });
     }
 
+    byID("undoBtn").addEventListener("click", undo);
+    byID("redoBtn").addEventListener("click", redo);
+    updateUndoButtons();
     byID("newBtn").addEventListener("click", function () {
       if (isDesktop) requestNew();
       else newProject();
