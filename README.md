@@ -1,6 +1,6 @@
-# Draftlight 1.4
+# Draftlight 1.5
 
-Draftlight is a native, offline Windows screenwriting app with a modern editor, direct PDF export, and Final Draft `.fdx` and Fountain import/export. The recommended build is a **single portable `Draftlight.exe`** with its own application window and native Open/Save As dialogs. No installed browser, installer, account, server, or internet connection is required.
+Draftlight is a native, offline Windows screenwriting app with a modern editor, direct PDF export, and Final Draft `.fdx` and Fountain import/export. Since 1.5 the shell is **Tauri** (Rust + the system WebView2) instead of Electron, so the portable exe is roughly 10 MB instead of 105 MB with identical behavior and the same `%APPDATA%\Draftlight` data folder. The recommended build is a **single portable `Draftlight.exe`** with its own application window and native Open/Save As dialogs. No installed browser, installer, account, server, or internet connection is required.
 
 ## Use the Windows app
 

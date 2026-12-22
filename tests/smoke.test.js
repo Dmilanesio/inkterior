@@ -5,7 +5,7 @@ const path = require("node:path");
 const assert = require("node:assert/strict");
 const { JSDOM } = require("jsdom");
 
-const root = path.join(__dirname, "..");
+const root = __dirname;
 const read = (name) => fs.readFileSync(path.join(root, name), "utf8");
 const inline = (src) => src.replace(/<\/script/gi, "<\\/script");
 
@@ -25,6 +25,7 @@ const html = read("src/template.html")
   .replace("/*__STYLES__*/", read("src/styles.css"))
   .replace("/*__CORE__*/", inline(read("src/core.js")))
   .replace("/*__JSPDF__*/", jspdfStub)
+  .replace("/*__BRIDGE__*/", inline(read("src/tauri-bridge.js")))
   .replace("/*__APP__*/", inline(read("src/app.js")));
 
 const seed = {

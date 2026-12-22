@@ -9,3 +9,6 @@ SAVE-MODEL-SPEC.md
 PUBLISH-GITHUB.md
 START HERE.txt
 tests/output/
+src-tauri/target/
+src-tauri/gen/
+tauri-dist/

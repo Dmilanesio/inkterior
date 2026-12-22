@@ -1,7 +1,7 @@
 {
   "name": "draftlight-offline-screenwriting",
   "productName": "Draftlight",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "A native offline Windows screenwriting app with PDF, Final Draft, and Fountain export",
   "main": "desktop/main.js",
@@ -10,13 +10,15 @@
     "build": "python build.py",
     "start": "npm run build && electron .",
     "desktop": "electron .",
-    "dist": "npm run build && electron-builder --win portable --arm64",
+    "dist": "npm run build && tauri build --no-bundle",
     "dist:x64": "npm run build && electron-builder --win portable --x64",
     "test:core": "node --test tests/core.test.js",
     "test:atomic": "node --test tests/atomic-write.test.js",
     "test:browser": "node tests/browser.test.js",
     "test:desktop": "node tests/desktop.test.js",
-    "test": "npm run test:core && npm run test:atomic && npm run test:browser && npm run test:desktop"
+    "test": "npm run test:core && npm run test:atomic && npm run test:browser && npm run test:desktop",
+    "dist:electron": "npm run build && electron-builder --win portable --arm64",
+    "tauri": "tauri"
   },
   "build": {
     "appId": "app.draftlight.desktop",
@@ -48,6 +50,7 @@
     "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "jspdf": "4.2.1",
-    "playwright": "1.66.1"
+    "playwright": "1.66.1",
+    "@tauri-apps/cli": "^2"
   }
 }

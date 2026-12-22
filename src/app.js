@@ -201,6 +201,14 @@
   }
 
   function downloadBlob(blob, filename) {
+    if (isDesktop && typeof window.DraftlightDesktop.exportFile === "function") {
+      blob.arrayBuffer().then(function (buffer) {
+        return window.DraftlightDesktop.exportFile(filename, buffer);
+      }).catch(function (error) {
+        showToast("Save failed: " + error.message, true);
+      });
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -1980,7 +1988,11 @@
         author: state.author,
         creator: "Draftlight Offline Screenwriting"
       });
-      doc.save(baseFilename() + ".pdf");
+      if (isDesktop && typeof window.DraftlightDesktop.exportFile === "function") {
+        await window.DraftlightDesktop.exportFile(baseFilename() + ".pdf", doc.output("arraybuffer"));
+      } else {
+        doc.save(baseFilename() + ".pdf");
+      }
       notifyDownload("PDF exported — title page plus " + pages.length + (pages.length === 1 ? " page" : " pages") + ".");
     } catch (error) {
       console.error("Draftlight PDF export error:", error);

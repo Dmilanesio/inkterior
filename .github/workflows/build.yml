@@ -1,0 +1,46 @@
+name: Build Draftlight (Windows ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-pc-windows-msvc
+
+      - name: Install npm dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Core tests
+        run: npm run test:core
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Build Tauri exe
+        run: npx tauri build --no-bundle
+
+      - name: Report exe size
+        shell: pwsh
+        run: Get-Item src-tauri/target/release/draftlight.exe | Select-Object Name, Length
+
+      - name: Upload exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Draftlight-arm64-exe
+          path: src-tauri/target/release/draftlight.exe
+          if-no-files-found: error
