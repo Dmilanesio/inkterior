@@ -1,6 +1,6 @@
-# Inkterior 1.6
+# Inkterior
 
-Inkterior is a native, offline Windows screenwriting app with a modern editor, direct PDF export, and Final Draft `.fdx` and Fountain import/export. Since 1.5 the shell is **Tauri** (Rust + the system WebView2) instead of Electron, so the portable exe is roughly 10 MB instead of 105 MB with identical behavior and the same `%APPDATA%\Inkterior` data folder. The recommended build is a **single portable `Inkterior.exe`** with its own application window and native Open/Save As dialogs. No installed browser, installer, account, server, or internet connection is required.
+Inkterior is a native, offline Windows screenwriting app with a modern editor, direct PDF export, and Final Draft `.fdx` and Fountain import/export. Since 1.5 the shell is **Tauri** (Rust + the system WebView2) instead of Electron, so the portable exe is about 5.7 MB instead of 105 MB with identical behavior and the same `%APPDATA%\Draftlight` data folder (kept from before the rename to Inkterior, so existing documents and recovery state carry over). The recommended build is a **single portable `Inkterior.exe`** with its own application window and native Open/Save As dialogs. No installed browser, installer, account, server, or internet connection is required.
 
 ## Use the Windows app
 
@@ -9,7 +9,7 @@ Inkterior is a native, offline Windows screenwriting app with a modern editor, d
 3. Press **Ctrl+S** to save. If the document has no file yet, Inkterior opens **Save As** so you can choose its `.inkterior` location.
 4. Use **PDF**, **Final Draft**, or **Fountain** to export a copy in another format.
 
-The included executable targets **Windows ARM64**. See **`START HERE.txt`** for the short guide. Windows may report an unknown publisher because this personal build is not code-signed.
+The included executable targets **Windows ARM64**. Windows may report an unknown publisher because this personal build is not code-signed.
 
 ## Documents, saving, and recovery
 
@@ -20,7 +20,7 @@ The included executable targets **Windows ARM64**. See **`START HERE.txt`** for 
 - The sidebar lists up to **eight recent files**, deduplicated. Missing files are marked rather than silently removed.
 - **Export a copy** downloads a `.inkterior` copy without changing the working path or dirty state.
 - Debounced app-data writes are now **crash recovery**, not the document. If unsaved recovery is newer than the file—or its file is missing—the next launch offers **Restore / Discard**. Restore returns the snapshot as an unsaved document; Discard removes only the snapshot and does not alter the document file.
-- Recovery and metadata live in `documents.json` and `recovery.json` under the app-data directory, normally `%APPDATA%\Inkterior`.
+- Recovery and metadata live in `documents.json` and `recovery.json` under the app-data directory, normally `%APPDATA%\Draftlight` (the folder name predates the Inkterior rename).
 
 ### Upgrading from 1.1
 
@@ -91,12 +91,10 @@ Opening an FDX, Fountain, JSON, or text file creates a pathless unsaved document
 
 ## Project layout
 
-- `desktop/main.js` — native window, narrow IPC, document/recovery/recent-file handling, close confirmation, offline enforcement, and exports
-- `desktop/preload.js` — narrow, context-isolated, sandboxed desktop bridge
-- `desktop/document-store.js` — dependency-free atomic JSON/text storage
-- `desktop/icon.png` / `desktop/icon.ico` — application icons
+- `src-tauri/` — Rust/Tauri native shell: window, document/recovery/recent-file handling, native dialogs, close confirmation, offline enforcement, and exports
+- `src/tauri-bridge.js` — bridge exposing the desktop API to the editor under Tauri
+- `desktop/` — retained Electron shell (fallback; `npm run dist:electron`)
 - `Inkterior.html` — generated standalone editor used by both versions
-- `START HERE.txt` — user instructions
 - `src/template.html` — HTML shell and document dialogs
 - `src/styles.css` — interface and screenplay styling
 - `src/core.js` — project model, pagination, statistics, FDX and Fountain generation/parsing
@@ -118,13 +116,11 @@ Rebuild only the HTML editor:
 python build.py
 ```
 
-Build the portable Windows ARM64 executable:
-
-```bash
-npm run dist
-```
-
-The output is `dist/Inkterior-1.2.0-arm64-portable.exe`. For an x64 PC, use `npm run dist:x64`.
+The portable Windows ARM64 executable is built by GitHub Actions
+(`.github/workflows/build.yml`, windows-11-arm runner): it runs the core
+tests, builds the frontend, and compiles the Tauri shell. Trigger it
+manually from the Actions tab or by pushing a `v*` tag; the exe is
+uploaded as a workflow artifact and attached to releases.
 
 ## Tests
 
@@ -135,7 +131,7 @@ npm test
 
 The test chain covers:
 
-- 20 core formatting, pagination, dialogue, FDX, Fountain, and normalization tests
+- 31 core formatting, pagination, dialogue, FDX, Fountain, and normalization tests
 - 3 atomic-write tests, including simulated failure after temp-file sync and before rename
 - Browser autosave/reload, backup round trip, FDX import/export, PDF download, multi-page PDF, and zero external requests
 - Desktop file save and restart from disk, recent files, hard-kill recovery Restore/Discard, durable legacy migration and first Save As, dirty-close Cancel/Don’t Save/Save, offline blocking, and PDF/FDX/Fountain/copy exports
@@ -144,6 +140,6 @@ Tests use isolated `DRAFTLIGHT_USERDATA` directories and explicit test-only path
 
 ## Third-party notices
 
-Inkterior includes jsPDF (MIT), Electron (MIT), and Chromium components. Notices are included in `THIRD PARTY NOTICES.txt`, `src/vendor/jspdf-LICENSE.txt`, and the Windows build's license files.
+Inkterior includes jsPDF (MIT) and Tauri (MIT/Apache-2.0); the retained Electron fallback includes Electron (MIT) and Chromium components. Notices are included in `THIRD PARTY NOTICES.txt`, `src/vendor/jspdf-LICENSE.txt`, and the Windows build's license files.
 
 Inkterior is not affiliated with Final Draft, Inc. or Celtx.
